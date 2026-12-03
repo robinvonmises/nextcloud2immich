@@ -1,24 +1,37 @@
 import Foundation
 import AppKit
 
-/// Where the photos come from.
+/// Where the photos come from: one or more folders. Each chosen folder is
+/// treated on its own, exactly as if it had been chosen alone.
 enum Source: Equatable {
-    case nextcloud(path: String)
-    case local(URL)
+    case nextcloud(paths: [String])
+    case local([URL])
 
-    var rootName: String {
+    static func name(ofNextcloud path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        return name.isEmpty || name == "/" ? "Nextcloud" : name
+    }
+
+    var rootNames: [String] {
         switch self {
-        case .nextcloud(let path):
-            let name = (path as NSString).lastPathComponent
-            return name.isEmpty || name == "/" ? "Nextcloud" : name
-        case .local(let url): return url.lastPathComponent
+        case .nextcloud(let paths): return paths.map(Source.name(ofNextcloud:))
+        case .local(let urls): return urls.map(\.lastPathComponent)
         }
     }
 
+    /// Name of the first chosen folder (for examples).
+    var rootName: String { rootNames.first ?? "Import" }
+
     var label: String {
         switch self {
-        case .nextcloud(let path): return "Nextcloud: " + (path.isEmpty ? "/" : path)
-        case .local(let url): return url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        case .nextcloud(let paths):
+            if paths.count == 1 { return "Nextcloud: " + (paths[0].isEmpty ? "/" : paths[0]) }
+            let parent = ((paths[0] as NSString).deletingLastPathComponent as String)
+            return "Nextcloud: \(paths.count) Ordner in " + (parent.isEmpty ? "/" : parent)
+        case .local(let urls):
+            let home = NSHomeDirectory()
+            if urls.count == 1 { return urls[0].path.replacingOccurrences(of: home, with: "~") }
+            return "\(urls.count) Ordner in " + urls[0].deletingLastPathComponent().path.replacingOccurrences(of: home, with: "~")
         }
     }
 }
@@ -27,6 +40,7 @@ enum Source: Equatable {
 struct MediaItem: Identifiable, Hashable {
     let id: String            // remote path or local path
     let name: String
+    let root: String          // name of the chosen folder this file belongs to
     let folders: [String]     // folders between the chosen root and the file
     let size: Int64
     let modified: Date
@@ -152,12 +166,16 @@ final class Importer: ObservableObject {
             do {
                 let found: [MediaItem]
                 switch source {
-                case .nextcloud(let path):
+                case .nextcloud(let paths):
                     let account = try await nc.account()
                     userId = account.id
-                    found = try await scanNextcloud(nc, userId: account.id, root: path)
-                case .local(let url):
-                    found = try await scanLocal(url)
+                    var all: [MediaItem] = []
+                    for path in paths { all += try await scanNextcloud(nc, userId: account.id, root: path) }
+                    found = all
+                case .local(let urls):
+                    var all: [MediaItem] = []
+                    for url in urls { all += try await scanLocal(url) }
+                    found = all
                 }
                 try Task.checkCancellation()
                 existingAlbums = immichReady ? ((try? await immich.albums()) ?? [:]) : [:]
@@ -182,6 +200,7 @@ final class Importer: ObservableObject {
         var result: [MediaItem] = []
         var queue = [root]
         let rootDepth = root.split(separator: "/").count
+        let rootName = Source.name(ofNextcloud: root)
         while !queue.isEmpty {
             try Task.checkCancellation()
             // A few folders at a time keeps large trees quick without hammering the server.
@@ -207,7 +226,7 @@ final class Importer: ObservableObject {
                     }
                     let parts = e.path.split(separator: "/").map(String.init)
                     let folders = Array(parts.dropFirst(rootDepth).dropLast())
-                    var item = MediaItem(id: "nc:" + e.path, name: e.name, folders: folders, size: e.size,
+                    var item = MediaItem(id: "nc:" + e.path, name: e.name, root: rootName, folders: folders, size: e.size,
                                          modified: e.modified ?? Date(), isVideo: kind == .video,
                                          remotePath: e.path, localURL: nil, sidecar: nil,
                                          version: e.etag.isEmpty ? "\(e.size)" : e.etag)
@@ -223,6 +242,7 @@ final class Importer: ObservableObject {
 
     private func scanLocal(_ root: URL) async throws -> [MediaItem] {
         let rootDepth = root.standardizedFileURL.pathComponents.count
+        let rootName = root.lastPathComponent
         let task = Task.detached(priority: .userInitiated) { () throws -> ([MediaItem], Int, Int) in
             var result: [MediaItem] = []
             var ignored = 0, folders = 0
@@ -244,7 +264,7 @@ final class Importer: ObservableObject {
                 let comps = url.standardizedFileURL.pathComponents
                 let size = Int64(v?.fileSize ?? 0)
                 let modified = v?.contentModificationDate ?? Date()
-                var item = MediaItem(id: "local:" + url.path, name: name,
+                var item = MediaItem(id: "local:" + url.path, name: name, root: rootName,
                                      folders: Array(comps.dropFirst(rootDepth).dropLast()),
                                      size: size, modified: modified, isVideo: kind == .video,
                                      remotePath: nil, localURL: url, sidecar: nil,
@@ -259,9 +279,9 @@ final class Importer: ObservableObject {
         let (found, ignored, folders) = try await withTaskCancellationHandler {
             try await task.value
         } onCancel: { task.cancel() }
-        ignoredFiles = ignored
-        scanFolders = folders + 1
-        scanFiles = found.count
+        ignoredFiles += ignored
+        scanFolders += folders + 1
+        scanFiles += found.count
         return found
     }
 
@@ -269,11 +289,10 @@ final class Importer: ObservableObject {
 
     /// Groups the found files into albums according to the current settings.
     func rebuildPlan() {
-        guard let source else { return }
-        let root = source.rootName
+        guard source != nil else { return }
         var groups: [String: [MediaItem]] = [:]
         for item in items where config.includeVideos || !item.isVideo {
-            groups[config.albumName(root: root, folders: item.folders), default: []].append(item)
+            groups[config.albumName(root: item.root, folders: item.folders), default: []].append(item)
         }
         albums = groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { key in
             let name = renamed[key] ?? key
@@ -324,7 +343,7 @@ final class Importer: ObservableObject {
         var work: [(String, MediaItem)] = []
         if let retrying {
             let byId = Dictionary(albums.flatMap { a in a.items.map { ($0.id, a.name) } }, uniquingKeysWith: { a, _ in a })
-            work = retrying.map { (byId[$0.id] ?? source?.rootName ?? "Import", $0) }
+            work = retrying.map { (byId[$0.id] ?? $0.root, $0) }
             for i in albums.indices { albums[i].failed = 0 }
         } else {
             for i in albums.indices { albums[i].done = 0; albums[i].failed = 0 }

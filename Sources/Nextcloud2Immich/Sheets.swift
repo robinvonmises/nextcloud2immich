@@ -14,12 +14,16 @@ struct NextcloudBrowser: View {
     @State private var loading = false
     @State private var error: String?
     @State private var userId: String?
+    @State private var selected: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "cloud.fill").foregroundStyle(Theme.nextcloud)
-                Text("Nextcloud-Ordner wählen").font(.system(size: 15, weight: .semibold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Nextcloud-Ordner wählen").font(.system(size: 15, weight: .semibold))
+                    Text("Ordner anklicken zum Öffnen, Häkchen setzen für mehrere").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 Spacer()
                 if loading { ProgressView().controlSize(.small) }
             }
@@ -37,6 +41,15 @@ struct NextcloudBrowser: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(folders, id: \.path) { folder in
+                        HStack(spacing: 10) {
+                        Toggle("", isOn: Binding(
+                            get: { selected.contains(folder.path) },
+                            set: { on in
+                                if on { if !selected.contains(folder.path) { selected.append(folder.path) } }
+                                else { selected.removeAll { $0 == folder.path } }
+                            }))
+                            .toggleStyle(.checkbox).labelsHidden()
+                            .help("Für die Übertragung auswählen")
                         Button { open(folder.path) } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "folder.fill").foregroundStyle(Theme.nextcloud)
@@ -50,6 +63,7 @@ struct NextcloudBrowser: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        }
                         .padding(.vertical, 3)
                     }
                     .overlay {
@@ -61,12 +75,20 @@ struct NextcloudBrowser: View {
             }
             Divider()
             HStack {
-                Text(mediaHere > 0 ? "\(Format.count(mediaHere)) Fotos/Videos direkt in diesem Ordner" : "")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                if selected.isEmpty {
+                    if !folders.isEmpty {
+                        Button("Alle auswählen") { selected = folders.map(\.path) }.buttonStyle(.link)
+                    }
+                    Text(mediaHere > 0 ? "\(Format.count(mediaHere)) Fotos/Videos direkt in diesem Ordner" : "")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                } else {
+                    Button("Auswahl aufheben") { selected = [] }.buttonStyle(.link)
+                }
                 Spacer()
                 Button("Abbrechen") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Diesen Ordner übertragen") {
-                    importer.choose(.nextcloud(path: path))
+                Button(selected.isEmpty ? "Diesen Ordner übertragen"
+                       : (selected.count == 1 ? "1 Ordner übertragen" : "\(selected.count) Ordner übertragen")) {
+                    importer.choose(.nextcloud(paths: selected.isEmpty ? [path] : selected))
                     dismiss()
                 }
                 .buttonStyle(PrimaryButtonStyle())
@@ -98,6 +120,7 @@ struct NextcloudBrowser: View {
 
     private func open(_ p: String) {
         path = p
+        selected = []
         load()
     }
 

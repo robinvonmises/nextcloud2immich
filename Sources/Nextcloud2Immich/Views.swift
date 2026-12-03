@@ -210,7 +210,7 @@ struct SourceView: View {
             }
             .scaleEffect(targeted ? 1.08 : 1)
             Text("Ordner hierher ziehen").font(.system(size: 17, weight: .semibold))
-            Text("Ein Ordner vom Mac, samt Unterordnern").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Einer oder mehrere vom Mac, samt Unterordnern").font(.system(size: 12)).foregroundStyle(.secondary)
             Button("Ordner auswählen …") { pickLocal() }.buttonStyle(.link)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -222,15 +222,26 @@ struct SourceView: View {
         )
         .animation(.easeOut(duration: 0.15), value: targeted)
         .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
-            guard let provider = providers.first else { return false }
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                var isDir: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
-                    Task { @MainActor in importer.errorMessage = "Bitte einen Ordner hineinziehen, keine einzelne Datei." }
-                    return
+            guard !providers.isEmpty else { return false }
+            let group = DispatchGroup()
+            let found = DroppedFolders()
+            for provider in providers {
+                group.enter()
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    defer { group.leave() }
+                    var isDir: ObjCBool = false
+                    guard let url, FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir),
+                          isDir.boolValue else { return }
+                    found.add(url)
                 }
-                Task { @MainActor in importer.choose(.local(url)) }
+            }
+            group.notify(queue: .main) {
+                let folders = found.all.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+                if folders.isEmpty {
+                    importer.errorMessage = "Bitte Ordner hineinziehen, keine einzelnen Dateien."
+                } else {
+                    importer.choose(.local(folders))
+                }
             }
             return true
         }
@@ -259,10 +270,10 @@ struct SourceView: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.prompt = "Auswählen"
-        panel.message = "Ordner mit Fotos und Unterordnern wählen"
-        if panel.runModal() == .OK, let url = panel.url { importer.choose(.local(url)) }
+        panel.message = "Einen oder mehrere Ordner wählen (⌘-Klick für mehrere)"
+        if panel.runModal() == .OK, !panel.urls.isEmpty { importer.choose(.local(panel.urls)) }
     }
 }
 
@@ -647,4 +658,12 @@ struct DoneView: View {
         }
         .padding(.horizontal, 28).padding(.bottom, 24)
     }
+}
+
+/// Collects dropped folders from several item providers.
+final class DroppedFolders: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    func add(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
+    var all: [URL] { lock.lock(); defer { lock.unlock() }; return urls }
 }

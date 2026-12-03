@@ -8,7 +8,7 @@ Kleine macOS-App, die einen Ordner samt Unterordnern zu [Immich](https://immich.
 Urlaub/Italien/Rom/IMG_0001.jpg  →  Album „Urlaub - Italien - Rom“
 ```
 
-- **Quelle:** ein Nextcloud-Ordner direkt per WebDAV (App-Passwort) oder ein Ordner vom Mac per Drag & Drop
+- **Quelle:** ein oder mehrere Nextcloud-Ordner direkt per WebDAV (App-Passwort, Häkchen im Ordner-Browser) oder Ordner vom Mac per Drag & Drop / Mehrfachauswahl. Jeder gewählte Ordner zählt als eigener oberster Ordner
 - **Ziel:** Immich ausschließlich über die offizielle API (API-Schlüssel)
 - Nur Fotos und Videos (auch RAW), alles andere wird ignoriert; `.xmp`-Begleitdateien werden mitgeschickt
 - Vorschau vor dem Start: Alben an- und abwählen, umbenennen, „neu“ oder „wird ergänzt“
