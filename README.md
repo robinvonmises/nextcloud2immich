@@ -21,9 +21,19 @@ Urlaub/Italien/Rom/IMG_0001.jpg  →  Album „Urlaub - Italien - Rom“
 
 ## Installation
 
-1. [Nextcloud2Immich.dmg](https://github.com/robinvonmises/nextcloud2immich/releases/download/latest/Nextcloud2Immich.dmg) laden, öffnen, App nach „Programme“ ziehen.
-2. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“ (kein Apple-Entwicklerkonto, daher nicht notarisiert).
-3. In den Einstellungen eintragen:
+Am einfachsten im Terminal (lädt die App ohne Browser, startet sie danach):
+
+```
+curl -fsSL https://raw.githubusercontent.com/robinvonmises/nextcloud2immich/main/scripts/install.sh | bash
+```
+
+Derselbe Befehl repariert eine App, die nach einem Browser-Download nur im Dock hüpft. Das ist ein bekannter Fehler von macOS 26/27 bei nicht notarisierten Apps: macOS merkt sich eine Startsperre für die Datei.
+
+Alternativ: [Nextcloud2Immich.dmg](https://github.com/robinvonmises/nextcloud2immich/releases/download/latest/Nextcloud2Immich.dmg) laden, App nach „Programme“ ziehen, beim ersten Start in Systemeinstellungen → Datenschutz & Sicherheit „Trotzdem öffnen“.
+
+Danach aktualisiert sich die App selbst.
+
+Beim ersten Start in den Einstellungen eintragen:
    - **Nextcloud:** Server, Benutzer, App-Passwort (Persönliche Einstellungen → Sicherheit)
    - **Immich:** Adresse (z. B. `http://192.168.178.x:2283`) und API-Schlüssel (Kontoeinstellungen → API-Schlüssel; Rechte `asset.upload`, `album.create`, `album.read`, `albumAsset.create` oder „Alle“)
 
