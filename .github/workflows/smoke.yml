@@ -2,10 +2,17 @@ name: Smoke test
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner image
+        default: macos-26
+      quarantine:
+        description: Simulate a downloaded app (yes/no)
+        default: "no"
 
 jobs:
   launch:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -15,7 +22,7 @@ jobs:
           hdiutil attach dist/Nextcloud2Immich.dmg -nobrowse -mountpoint /tmp/n2i -quiet
           ditto /tmp/n2i/Nextcloud2Immich.app /Applications/Nextcloud2Immich.app
           hdiutil detach /tmp/n2i -quiet
-          xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" /Applications/Nextcloud2Immich.app || true
+          [ "${{ inputs.quarantine }}" = "yes" ] && xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" /Applications/Nextcloud2Immich.app || true
           open /Applications/Nextcloud2Immich.app &
           sleep 25
           echo "--- lsappinfo"; lsappinfo info -app io.github.robinvonmises.nextcloud2immich || true
