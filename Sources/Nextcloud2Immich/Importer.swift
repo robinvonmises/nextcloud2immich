@@ -405,7 +405,13 @@ final class Importer: ObservableObject {
     func cancel() {
         cancelled = true
         runTask?.cancel()
-        Task { await gate.set(false) }
+        Transfer.shared.cancelAll()
+        Task {
+            await gate.set(false)
+            // Safety net: never leave the window stuck in "Wird abgebrochen …".
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if stage == .running && cancelled { finish() }
+        }
     }
 
     func retryFailed() {

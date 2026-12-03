@@ -22,8 +22,14 @@ final class Transfer: NSObject, URLSessionDataDelegate, URLSessionDownloadDelega
     }
 
     private let lock = NSLock()
-    private var handlers: [Int: Handler] = [:]
-    private lazy var session: URLSession = {
+    // Keyed by the task object itself: task identifiers are only unique per session.
+    private var handlers: [ObjectIdentifier: (task: URLSessionTask, handler: Handler)] = [:]
+    // Created once, up front. A lazy var raced when the first files started in
+    // parallel: two sessions, clashing task ids, and transfers that never finished.
+    private var session: URLSession!
+
+    private override init() {
+        super.init()
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 180
         cfg.timeoutIntervalForResource = 24 * 3600
@@ -32,8 +38,16 @@ final class Transfer: NSObject, URLSessionDataDelegate, URLSessionDownloadDelega
         cfg.urlCache = nil
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        return URLSession(configuration: cfg, delegate: self, delegateQueue: queue)
-    }()
+        session = URLSession(configuration: cfg, delegate: self, delegateQueue: queue)
+    }
+
+    /// Stops every running transfer (used by "Abbrechen").
+    func cancelAll() {
+        lock.lock()
+        let tasks = handlers.values.map(\.task)
+        lock.unlock()
+        tasks.forEach { $0.cancel() }
+    }
 
     /// Downloads `request` into `destination`. `progress` receives byte deltas.
     func download(_ request: URLRequest, to destination: URL,
@@ -55,7 +69,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, URLSessionDownloadDelega
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<(Data, HTTPURLResponse), Error>) in
                 let handler = Handler(progress: progress, destination: destination) { cont.resume(with: $0) }
-                lock.lock(); handlers[task.taskIdentifier] = handler; lock.unlock()
+                lock.lock(); handlers[ObjectIdentifier(task)] = (task, handler); lock.unlock()
                 task.resume()
             }
         } onCancel: {
@@ -65,7 +79,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, URLSessionDownloadDelega
 
     private func handler(_ task: URLSessionTask) -> Handler? {
         lock.lock(); defer { lock.unlock() }
-        return handlers[task.taskIdentifier]
+        return handlers[ObjectIdentifier(task)]?.handler
     }
 
     // MARK: Delegate
@@ -101,7 +115,7 @@ final class Transfer: NSObject, URLSessionDataDelegate, URLSessionDownloadDelega
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lock.lock()
-        let h = handlers.removeValue(forKey: task.taskIdentifier)
+        let h = handlers.removeValue(forKey: ObjectIdentifier(task))?.handler
         lock.unlock()
         guard let h else { return }
         if let error {
