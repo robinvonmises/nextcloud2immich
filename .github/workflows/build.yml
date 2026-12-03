@@ -34,7 +34,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Nextcloud2Immich
-          path: dist/Nextcloud2Immich.dmg
+          path: |
+            dist/Nextcloud2Immich.dmg
+            dist/Nextcloud2Immich.pkg
 
       - name: Publish "latest" release
         env:
@@ -47,11 +49,11 @@ jobs:
             exit 0
           fi
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
-          NOTES="DMG öffnen und die App in „Programme“ ziehen. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“. Danach aktualisiert sich die App selbst."
+          NOTES="Nextcloud2Immich.pkg laden und doppelklicken. Falls macOS den Installer blockiert: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“. Danach aktualisiert sich die App selbst. (Die DMG nutzt nur der eingebaute Updater.)"
 
           # Permanent release per version (first build of that version).
           if ! gh release view "v$VERSION" >/dev/null 2>&1; then
-            gh release create "v$VERSION" dist/Nextcloud2Immich.dmg \
+            gh release create "v$VERSION" dist/Nextcloud2Immich.pkg dist/Nextcloud2Immich.dmg \
               --target "$GITHUB_SHA" --latest=false \
               --title "Nextcloud2Immich $VERSION" \
               --notes "$NOTES"
@@ -59,7 +61,7 @@ jobs:
 
           # Rolling "latest" release – the in-app updater reads the build number from its title.
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/Nextcloud2Immich.dmg \
+          gh release create latest dist/Nextcloud2Immich.pkg dist/Nextcloud2Immich.dmg \
             --target "$GITHUB_SHA" --latest \
             --title "Nextcloud2Immich $VERSION (Build ${{ github.run_number }})" \
             --notes "Build ${{ github.run_number }} of ${GITHUB_SHA::7}. $NOTES"

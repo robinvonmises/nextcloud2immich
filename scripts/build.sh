@@ -72,4 +72,19 @@ for i in 1 2 3; do
 done
 test -f "$DIST/Nextcloud2Immich.dmg"
 
-echo "==> Done: $DIST/Nextcloud2Immich.dmg"
+echo "==> Creating installer package"
+# Apps installed by Installer carry no quarantine flag, so macOS 26/27 can't
+# put them into the launch block that hits unnotarized browser downloads.
+PKGROOT="$WORK/pkgroot"
+mkdir -p "$PKGROOT"
+cp -R "$APP" "$PKGROOT/"
+pkgbuild --analyze --root "$PKGROOT" "$WORK/components.plist"
+plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/components.plist"
+plutil -replace 0.BundleOverwriteAction -string upgrade "$WORK/components.plist"
+VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+pkgbuild --root "$PKGROOT" --component-plist "$WORK/components.plist" \
+  --identifier io.github.robinvonmises.nextcloud2immich.pkg --version "$VERSION" \
+  --install-location /Applications "$DIST/Nextcloud2Immich.pkg"
+test -f "$DIST/Nextcloud2Immich.pkg"
+
+echo "==> Done: $DIST/Nextcloud2Immich.dmg, $DIST/Nextcloud2Immich.pkg"

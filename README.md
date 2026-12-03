@@ -21,17 +21,16 @@ Urlaub/Italien/Rom/IMG_0001.jpg  →  Album „Urlaub - Italien - Rom“
 
 ## Installation
 
-Am einfachsten im Terminal (lädt die App ohne Browser, startet sie danach):
+1. [Nextcloud2Immich.pkg](https://github.com/robinvonmises/nextcloud2immich/releases/download/latest/Nextcloud2Immich.pkg) laden und doppelklicken.
+2. Falls macOS den Installer blockiert: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“, dann den Installer durchklicken.
+3. Die App liegt danach in „Programme“ und aktualisiert sich selbst.
 
+Warum ein Installer statt DMG? Die App ist nicht von Apple notarisiert (kein Entwicklerkonto). Per Browser geladene, nicht notarisierte Apps bleiben auf macOS 26/27 manchmal dauerhaft beim Start hängen (Icon hüpft im Dock). Vom Installer eingerichtete Apps sind davon nicht betroffen.
+
+Notlösung für eine schon hängende App (Terminal):
 ```
 curl -fsSL https://raw.githubusercontent.com/robinvonmises/nextcloud2immich/main/scripts/install.sh | bash
 ```
-
-Derselbe Befehl repariert eine App, die nach einem Browser-Download nur im Dock hüpft. Das ist ein bekannter Fehler von macOS 26/27 bei nicht notarisierten Apps: macOS merkt sich eine Startsperre für die Datei.
-
-Alternativ: [Nextcloud2Immich.dmg](https://github.com/robinvonmises/nextcloud2immich/releases/download/latest/Nextcloud2Immich.dmg) laden, App nach „Programme“ ziehen, beim ersten Start in Systemeinstellungen → Datenschutz & Sicherheit „Trotzdem öffnen“.
-
-Danach aktualisiert sich die App selbst.
 
 Beim ersten Start in den Einstellungen eintragen:
    - **Nextcloud:** Server, Benutzer, App-Passwort (Persönliche Einstellungen → Sicherheit)
