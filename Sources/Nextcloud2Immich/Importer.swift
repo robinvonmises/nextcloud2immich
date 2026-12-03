@@ -231,7 +231,7 @@ final class Importer: ObservableObject {
                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
                 throw AppError("Ordner kann nicht gelesen werden")
             }
-            for case let url as URL in e {
+            while let url = e.nextObject() as? URL {
                 try Task.checkCancellation()
                 let v = try? url.resourceValues(forKeys: Set(keys))
                 if v?.isDirectory == true { folders += 1; continue }

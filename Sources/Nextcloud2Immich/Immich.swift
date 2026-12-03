@@ -55,11 +55,15 @@ struct ImmichClient {
 
     // MARK: Albums
 
-    /// Album name → id of the user's own albums.
+    /// Album name → id of the user's own albums. Older Immich versions
+    /// don't know the `isOwned` filter, so ownership is checked here.
     func albums() async throws -> [String: String] {
-        let list = try await call("/albums?isOwned=true", what: "Immich-Alben") as? [[String: Any]] ?? []
+        let list = try await call("/albums", what: "Immich-Alben") as? [[String: Any]] ?? []
+        let me = try? await call("/users/me", what: "Immich") as? [String: Any]
+        let myId = me?["id"] as? String
         var result: [String: String] = [:]
         for album in list {
+            if let myId, let owner = album["ownerId"] as? String, owner != myId { continue }
             if let name = album["albumName"] as? String, let id = album["id"] as? String, result[name] == nil {
                 result[name] = id
             }
