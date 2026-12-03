@@ -22,6 +22,9 @@ echo "==> Assembling app bundle"
 rm -rf "$DIST"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$EXE"
+# Fixed Mach-O UUIDs: macOS keys the "Local Network" permission on them.
+python3 scripts/fix_uuid.py "$APP/Contents/MacOS/$EXE" io.github.robinvonmises.nextcloud2immich
+dwarfdump --uuid "$APP/Contents/MacOS/$EXE"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"
