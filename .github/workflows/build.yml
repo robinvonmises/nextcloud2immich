@@ -1,0 +1,59 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Only the newest push matters; older queued builds are cancelled.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Intel runner: the arm64 pool keeps hitting capacity limits; the build is universal anyway.
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build app and DMG
+        env:
+          SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+        run: bash scripts/build.sh ${{ github.run_number }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nextcloud2Immich
+          path: dist/Nextcloud2Immich.dmg
+
+      - name: Publish "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Never let an older, slower build overwrite a newer release.
+          HEAD_SHA=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$HEAD_SHA" != "$GITHUB_SHA" ]; then
+            echo "Newer commit $HEAD_SHA exists on main – skipping release."
+            exit 0
+          fi
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+          NOTES="DMG öffnen und die App in „Programme“ ziehen. Beim ersten Start: Systemeinstellungen → Datenschutz & Sicherheit → „Trotzdem öffnen“. Danach aktualisiert sich die App selbst."
+
+          # Permanent release per version (first build of that version).
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" dist/Nextcloud2Immich.dmg \
+              --target "$GITHUB_SHA" --latest=false \
+              --title "Nextcloud2Immich $VERSION" \
+              --notes "$NOTES"
+          fi
+
+          # Rolling "latest" release – the in-app updater reads the build number from its title.
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/Nextcloud2Immich.dmg \
+            --target "$GITHUB_SHA" --latest \
+            --title "Nextcloud2Immich $VERSION (Build ${{ github.run_number }})" \
+            --notes "Build ${{ github.run_number }} of ${GITHUB_SHA::7}. $NOTES"
